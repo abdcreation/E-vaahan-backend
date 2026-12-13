@@ -67,17 +67,21 @@ export class PlacesController {
     };
   }
 
-  /** Asked for one place at a time, when the user opens it: review text is the costliest field. */
+  /** Phone, opening hours and reviews, asked for one place at a time: review text is the costliest field. */
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @Get(':id/reviews')
-  async reviews(@Param('id') id: string) {
-    if (!process.env.GOOGLE_MAPS_API_KEY || !/^[\w-]{10,200}$/.test(id)) throw new NotFoundException('No reviews for this place.');
-    const data = await this.google(`/places/${id}`, 'reviews');
-    return (data.reviews ?? []).map((r: any) => ({
-      author: r.authorAttribution?.displayName ?? 'Google user',
-      rating: r.rating ?? null,
-      when: r.relativePublishTimeDescription ?? '',
-      text: r.text?.text ?? '',
-    }));
+  @Get(':id/details')
+  async details(@Param('id') id: string) {
+    if (!process.env.GOOGLE_MAPS_API_KEY || !/^[\w-]{10,200}$/.test(id)) throw new NotFoundException('No details for this place.');
+    const data = await this.google(`/places/${id}`, 'nationalPhoneNumber,regularOpeningHours.weekdayDescriptions,reviews');
+    return {
+      phone: data.nationalPhoneNumber ?? '',
+      hours: data.regularOpeningHours?.weekdayDescriptions ?? [],
+      reviews: (data.reviews ?? []).map((r: any) => ({
+        author: r.authorAttribution?.displayName ?? 'Google user',
+        rating: r.rating ?? null,
+        when: r.relativePublishTimeDescription ?? '',
+        text: r.text?.text ?? '',
+      })),
+    };
   }
 }

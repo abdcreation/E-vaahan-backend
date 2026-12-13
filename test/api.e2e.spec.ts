@@ -456,9 +456,9 @@ describe('nearby places', () => {
     expect(r.body.places[0]).toMatchObject({ name: 'A Pump', lat: 1, lng: 2, rating: 4.2, ratings: 31, openNow: null });
     expect(JSON.parse(seen[0][1].body).textQuery).toBe('fuel station');
     expect(seen[0][1].headers['X-Goog-Api-Key']).toBe('test-key');
-    answer(200, { reviews: [{ rating: 5, text: { text: 'Good' }, authorAttribution: { displayName: 'R' }, relativePublishTimeDescription: 'a week ago' }] });
-    const v = await as(w).get('/places/ChIJ1234567890/reviews').expect(200);
-    expect(v.body).toEqual([{ author: 'R', rating: 5, when: 'a week ago', text: 'Good' }]);
+    answer(200, { nationalPhoneNumber: '033 1234', regularOpeningHours: { weekdayDescriptions: ['Monday: Open 24 hours'] }, reviews: [{ rating: 5, text: { text: 'Good' }, authorAttribution: { displayName: 'R' }, relativePublishTimeDescription: 'a week ago' }] });
+    const v = await as(w).get('/places/ChIJ1234567890/details').expect(200);
+    expect(v.body).toEqual({ phone: '033 1234', hours: ['Monday: Open 24 hours'], reviews: [{ author: 'R', rating: 5, when: 'a week ago', text: 'Good' }] });
     answer(403, { error: { message: 'bad key test-key' } });
     const bad = await as(w).get('/places/nearby?category=fuel&lat=28.6&lng=77.2').expect(502);
     expect(JSON.stringify(bad.body)).not.toContain('test-key');
