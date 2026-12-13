@@ -465,6 +465,38 @@ describe('nearby places', () => {
   });
 });
 
+describe('IRA', () => {
+  const real = global.fetch;
+  afterEach(() => { global.fetch = real; delete process.env.IRA_AI; delete process.env.ANTHROPIC_API_KEY; });
+
+  it('stays off unless switched on, and needs a sign-in', async () => {
+    delete process.env.IRA_AI;
+    await api().post('/api/ira/ask').send({ question: 'hi' }).expect(401);
+    const w = await signup('owner');
+    const r = await as(w).post('/ira/ask').send({ question: 'What is eVaahan?' }).expect(201);
+    expect(r.body).toEqual({ ai: false });
+    await as(w).post('/ira/ask').send({ question: 'x'.repeat(501) }).expect(400);
+  });
+
+  it('asks Claude with the site guide, and falls back quietly on errors and refusals', async () => {
+    const w = await signup('owner');
+    Object.assign(process.env, { IRA_AI: 'true', ANTHROPIC_API_KEY: 'test-key' });
+    const seen: any[] = [];
+    const answer = (status: number, body: unknown) => { global.fetch = (async (_u: any, o: any) => { seen.push(JSON.parse(o.body)); return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }); }) as typeof fetch; };
+    const message = (stop_reason: string, text: string) => ({ id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason, content: [{ type: 'text', text }], usage: { input_tokens: 1, output_tokens: 1 } });
+    answer(200, message('end_turn', JSON.stringify({ answer: 'Open Wallet.', screen: '/wallet' })));
+    const r = await as(w).post('/ira/ask').send({ question: 'where is my cash', account: 'balance 10', history: [{ who: 'me', text: 'hi' }] }).expect(201);
+    expect(r.body).toEqual({ ai: true, answer: 'Open Wallet.', screen: '/wallet' });
+    expect(seen[0].model).toBe('claude-opus-5-5');
+    expect(seen[0].system[0].text).toContain('WEBSITE GUIDE');
+    expect(seen[0].messages[0].content).toContain('where is my cash');
+    answer(200, message('refusal', ''));
+    expect((await as(w).post('/ira/ask').send({ question: 'q' })).body).toEqual({ ai: false });
+    answer(401, { type: 'error', error: { type: 'authentication_error', message: 'bad' } });
+    expect((await as(w).post('/ira/ask').send({ question: 'q' })).body).toEqual({ ai: false });
+  });
+});
+
 describe('configuration safety', () => {
   it('production refuses to start with dev shortcuts on', async () => {
     const { validateEnv } = require('../src/config');
