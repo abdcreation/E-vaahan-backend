@@ -10,6 +10,7 @@ import { SmsService } from './auth/sms.service';
 import { AuthGuard, Public } from './common/auth';
 import { validateEnv } from './config';
 import { ENTITIES } from './entities';
+import { PlacesController } from './places/places.controller';
 import { SeedService } from './seed/seed.service';
 import { ServiceController } from './service/service.controller';
 import { ShopController } from './shop/shop.controller';
@@ -42,7 +43,7 @@ class HealthController {
       useFactory: (cfg: ConfigService) => ({ secret: cfg.getOrThrow<string>('JWT_SECRET'), signOptions: { expiresIn: (cfg.get('JWT_EXPIRES_IN') ?? '7d') as any } }),
     }),
   ],
-  controllers: [HealthController, AuthController, MeController, AdminUsersController, WalletController, VehiclesController, DocumentsController, FastagController, ChallansController, ServiceController, ShopController, SosController],
+  controllers: [HealthController, AuthController, MeController, AdminUsersController, WalletController, VehiclesController, DocumentsController, FastagController, ChallansController, ServiceController, ShopController, SosController, PlacesController],
   providers: [AuthService, SmsService, WalletService, SeedService, { provide: APP_GUARD, useClass: ThrottlerGuard }, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

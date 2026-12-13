@@ -432,11 +432,45 @@ describe('vehicles', () => {
   });
 });
 
+describe('nearby places', () => {
+  const real = global.fetch;
+  afterEach(() => { global.fetch = real; delete process.env.GOOGLE_MAPS_API_KEY; });
+
+  it('says so when there is no Google key, and needs a sign-in and a known category', async () => {
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    await api().get('/api/places/nearby?category=fuel&lat=28.6&lng=77.2').expect(401);
+    const w = await signup('owner');
+    const r = await as(w).get('/places/nearby?category=fuel&lat=28.6&lng=77.2').expect(200);
+    expect(r.body).toEqual({ google: false, places: [] });
+    await as(w).get('/places/nearby?category=anything&lat=28.6&lng=77.2').expect(400);
+    await as(w).get('/places/nearby?category=fuel&lat=999&lng=77.2').expect(400);
+  });
+
+  it('passes on Google ratings and reviews, and hides Google errors', async () => {
+    const w = await signup('owner');
+    process.env.GOOGLE_MAPS_API_KEY = 'test-key';
+    const seen: any[] = [];
+    const answer = (status: number, body: unknown) => { global.fetch = (async (url: any, o: any) => { seen.push([String(url), o]); return new Response(JSON.stringify(body), { status }); }) as typeof fetch; };
+    answer(200, { places: [{ id: 'ChIJ1234567890', displayName: { text: 'A Pump' }, location: { latitude: 1, longitude: 2 }, rating: 4.2, userRatingCount: 31 }] });
+    const r = await as(w).get('/places/nearby?category=fuel&lat=28.6&lng=77.2').expect(200);
+    expect(r.body.places[0]).toMatchObject({ name: 'A Pump', lat: 1, lng: 2, rating: 4.2, ratings: 31, openNow: null });
+    expect(JSON.parse(seen[0][1].body).textQuery).toBe('fuel station');
+    expect(seen[0][1].headers['X-Goog-Api-Key']).toBe('test-key');
+    answer(200, { reviews: [{ rating: 5, text: { text: 'Good' }, authorAttribution: { displayName: 'R' }, relativePublishTimeDescription: 'a week ago' }] });
+    const v = await as(w).get('/places/ChIJ1234567890/reviews').expect(200);
+    expect(v.body).toEqual([{ author: 'R', rating: 5, when: 'a week ago', text: 'Good' }]);
+    answer(403, { error: { message: 'bad key test-key' } });
+    const bad = await as(w).get('/places/nearby?category=fuel&lat=28.6&lng=77.2').expect(502);
+    expect(JSON.stringify(bad.body)).not.toContain('test-key');
+  });
+});
+
 describe('configuration safety', () => {
   it('production refuses to start with dev shortcuts on', async () => {
     const { validateEnv } = require('../src/config');
-    const good = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x', JWT_SECRET: 'a'.repeat(48) };
+    const good = { NODE_ENV: 'production', DATABASE_URL: 'postgres://x', JWT_SECRET: 'a'.repeat(48), SMS_PROVIDER: 'msg91', MSG91_AUTH_KEY: 'x', MSG91_TEMPLATE_ID: 'x' };
     expect(() => validateEnv(good)).not.toThrow();
+    expect(() => validateEnv({ ...good, SMS_PROVIDER: '' })).toThrow(/SMS_PROVIDER/);
     for (const k of ['OTP_DEV_ECHO', 'DEMO_SEED', 'ALLOW_ROLE_SWITCH', 'DB_SYNCHRONIZE']) expect(() => validateEnv({ ...good, [k]: 'true' })).toThrow(k);
     expect(() => validateEnv({ ...good, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/);
     expect(() => validateEnv({ ...good, JWT_SECRET: 'change-me-' + 'x'.repeat(40) })).toThrow(/example/);
